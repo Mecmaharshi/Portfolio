@@ -13,18 +13,20 @@ type Card = {
   slug: string;
   eyebrow: string;
   title: string;
+  // Personal pages show the round photo top right
+  photo?: boolean;
 };
 
 export const getStaticPaths = (async () => {
   const [work, posts] = await Promise.all([getWork(), getPosts()]);
   const cards: Card[] = [
-    { slug: 'home', eyebrow: site.role, title: 'I build production AI systems that don’t fall over.' },
+    { slug: 'home', eyebrow: site.role, title: 'I build production AI systems that don’t fall over.', photo: true },
     { slug: 'work', eyebrow: 'Work', title: 'Systems I’ve designed and shipped.' },
     { slug: 'writing', eyebrow: 'Writing', title: 'Notes from production.' },
-    { slug: 'about', eyebrow: 'About', title: 'Hi, I’m Maharshi.' },
+    { slug: 'about', eyebrow: 'About', title: 'Hi, I’m Maharshi.', photo: true },
     { slug: 'loops', eyebrow: 'Loops', title: 'Backend ideas, on a loop.' },
     { slug: 'resume', eyebrow: 'Resume', title: `${site.name}, ${site.role}` },
-    { slug: 'contact', eyebrow: 'Contact', title: 'Let’s build something that doesn’t fall over.' },
+    { slug: 'contact', eyebrow: 'Contact', title: 'Let’s build something that doesn’t fall over.', photo: true },
     ...work.map((entry) => ({
       slug: `work/${entry.id}`,
       eyebrow: `Case study · ${entry.data.company}`,
@@ -41,6 +43,10 @@ const fonts = Promise.all([
   readFile(join(fontDir, 'geist/files/geist-latin-400-normal.woff')),
   readFile(join(fontDir, 'geist/files/geist-latin-500-normal.woff')),
 ]);
+// Already cropped and stripped of metadata, so it can be embedded as is
+const photo = readFile(join(process.cwd(), 'src/assets/portrait-face.jpg')).then(
+  (data) => `data:image/jpeg;base64,${data.toString('base64')}`,
+);
 const logo = `data:image/svg+xml;base64,${Buffer.from(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#ff7448"/><path d="M10 10 22 16 10 22" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="10" r="3" fill="#fff"/><circle cx="10" cy="22" r="3" fill="#fff"/><circle cx="22" cy="16" r="3.4" fill="#fff"/></svg>',
 ).toString('base64')}`;
@@ -52,8 +58,9 @@ const h = (type: string, style: Record<string, unknown>, children?: unknown) => 
 });
 
 export const GET: APIRoute = async ({ props }) => {
-  const { eyebrow, title } = props as Card;
+  const { eyebrow, title, photo: withPhoto } = props as Card;
   const [display, regular, medium] = await fonts;
+  const photoSrc = withPhoto ? await photo : null;
 
   const svg = await satori(
     h(
@@ -61,6 +68,8 @@ export const GET: APIRoute = async ({ props }) => {
       {
         width: '100%',
         height: '100%',
+        // satori defaults to content-box, which pushed the bottom row off the 630px canvas
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
@@ -71,6 +80,22 @@ export const GET: APIRoute = async ({ props }) => {
         fontFamily: 'Geist',
       },
       [
+        // Sits on the accent glow; out of the flow so the text layout matches the cards without it
+        photoSrc && {
+          type: 'img',
+          props: {
+            src: photoSrc,
+            width: 176,
+            height: 176,
+            style: {
+              position: 'absolute',
+              top: 56,
+              right: 72,
+              borderRadius: 88,
+              border: '4px solid #ff7448',
+            },
+          },
+        },
         h('div', { display: 'flex', alignItems: 'center', gap: 18 }, [
           { type: 'img', props: { src: logo, width: 56, height: 56 } },
           h('div', { fontSize: 28, fontWeight: 500 }, site.name),
@@ -84,7 +109,8 @@ export const GET: APIRoute = async ({ props }) => {
               fontSize: title.length > 60 ? 58 : 72,
               lineHeight: 1.05,
               letterSpacing: '-0.02em',
-              maxWidth: 1000,
+              // Narrower beside the photo, so a long title can't run under it
+              maxWidth: photoSrc ? 860 : 1000,
             },
             title,
           ),

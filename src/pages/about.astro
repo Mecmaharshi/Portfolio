@@ -1,4 +1,7 @@
 ---
+import { Image } from 'astro:assets';
+import portraitBw from '../assets/portrait-bw.jpg';
+import portraitColor from '../assets/portrait-color.jpg';
 import FallbackToy from '../components/FallbackToy';
 import Logo from '../components/Logo.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -93,7 +96,7 @@ const principles = [
       </div>
     </div>
 
-    <!-- ID badge: a stand-in for a photo. Swings on hover; drag it and it springs back -->
+    <!-- ID badge with the photo. Swings on hover; drag it and it springs back -->
     <div class="mx-auto w-[260px]">
       <div class="badge-wrap" data-badge aria-hidden="true">
         <div class="mx-auto h-16 w-3 rounded-b bg-accent/80"></div>
@@ -103,8 +106,27 @@ const principles = [
             <Logo class="size-6" />
             <span class="font-mono text-[0.65rem] tracking-widest text-muted uppercase">Access: production</span>
           </div>
-          <div class="mt-4 grid aspect-square place-items-center rounded-xl bg-[radial-gradient(circle_at_30%_25%,var(--accent),var(--signal))] font-display text-6xl font-semibold text-white">
-            MJ
+          <!-- Black and white at rest; hovering or dragging the badge fades in the color photo above it.
+               draggable=false: the browser's native image drag would otherwise steal the badge's pointer drag -->
+          <div class="relative mt-4 aspect-square overflow-hidden rounded-xl bg-surface-2">
+            <Image
+              src={portraitBw}
+              alt=""
+              width={440}
+              widths={[220, 440, 660]}
+              sizes="220px"
+              draggable="false"
+              class="pointer-events-none absolute inset-0 size-full object-cover"
+            />
+            <Image
+              src={portraitColor}
+              alt=""
+              width={440}
+              widths={[220, 440, 660]}
+              sizes="220px"
+              draggable="false"
+              class="photo-color pointer-events-none absolute inset-0 size-full object-cover"
+            />
           </div>
           <p class="mt-4 font-display text-xl font-semibold leading-tight">{site.name}</p>
           <p class="mt-1 text-sm text-muted">{site.role}</p>
@@ -315,6 +337,14 @@ const principles = [
     cursor: grabbing;
     animation: none;
     transition: none;
+  }
+  .photo-color {
+    opacity: 0;
+    transition: opacity 600ms ease;
+  }
+  .badge-wrap:hover .photo-color,
+  .badge-wrap.dragging .photo-color {
+    opacity: 1;
   }
   .wave {
     display: inline-block;
