@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import portraitFace from '../assets/portrait-face.jpg';
 import SystemGraph from '../components/SystemGraph.astro';
 import WorkCard from '../components/WorkCard.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -52,13 +54,31 @@ const loopPreview = loops.slice(0, 3);
 
     <div class="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-20 pb-16 sm:px-6 sm:pt-28 md:pb-24 lg:grid-cols-[1.3fr_1fr] lg:pt-20">
       <div>
-        <p class="hero-in inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-sm text-muted">
-          <span class="relative flex size-2">
-            <span class="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-60"></span>
-            <span class="relative inline-flex size-2 rounded-full bg-ok"></span>
-          </span>
-          Currently at {site.current.company}, {site.current.doing}
-        </p>
+        <!-- The avatar carries the "currently" dot like a presence indicator, and leads to the About page -->
+        <div class="hero-in flex items-center gap-3">
+          <a
+            href="/about"
+            aria-label={`About ${site.shortName}`}
+            class="relative shrink-0 rounded-full transition duration-300 hover:scale-110 hover:-rotate-6"
+          >
+            <Image
+              src={portraitFace}
+              alt=""
+              width={96}
+              widths={[48, 96, 144]}
+              sizes="48px"
+              loading="eager"
+              class="size-12 rounded-full object-cover ring-1 ring-border"
+            />
+            <span class="absolute right-0 bottom-0 flex size-3 rounded-full ring-2 ring-bg">
+              <span class="absolute inline-flex size-full animate-ping rounded-full bg-ok opacity-60"></span>
+              <span class="relative inline-flex size-3 rounded-full bg-ok"></span>
+            </span>
+          </a>
+          <p class="rounded-2xl border border-border bg-surface px-3 py-1 text-sm text-muted">
+            Currently at {site.current.company}, {site.current.doing}
+          </p>
+        </div>
 
         <!-- Words rise in one after another; the accent phrase lands last, then gets underlined -->
         <h1 class="mt-7 font-display text-[2.6rem] leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl xl:text-7xl">
