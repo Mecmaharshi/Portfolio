@@ -8,6 +8,10 @@ Personal portfolio of Maharshi Ishu Jasraj (Backend Engineer, AI/LLM), deployed 
 
 The `revamp` branch replaces the old jQuery template that is still live on `main`. Deferred until the owner asks: an "ask about my work" AI assistant, and featuring GitHub prominently.
 
+## Working rules
+
+- **Never commit or push.** Leave changes in the working tree; the owner handles git. Only an explicit request to commit or push, for that specific change, overrides this.
+
 ## Commands
 
 ```sh

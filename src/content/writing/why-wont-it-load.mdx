@@ -1,0 +1,136 @@
+---
+title: Why won't it load?
+description: A shop goes down for 5 seconds. You decide how long it stays down.
+published: 2026-12-28
+tags: [playable]
+cover: exponential-backoff
+draft: true
+---
+
+import GoDeeper from '../../components/GoDeeper.astro';
+import RefreshCrowd from '../../components/RefreshCrowd';
+import ShopMatch from '../../components/ShopMatch';
+import ShopRescue from '../../components/ShopRescue';
+
+A big sale opens, ten people tap at the same moment, and the shop falls over. Somebody fixes it in 5 seconds.
+
+You control all ten people. Get everyone their page.
+
+<RefreshCrowd client:visible />
+
+## Now run the shop
+
+The shop was fixed after 5 seconds. What kept it down after that was the line: it was working flat out on pages nobody was waiting for any more. Engineers call this a **retry storm**.
+
+You can't ask a real crowd to be patient, so the site has to protect itself. This time the ten people refresh by themselves, and you run the shop. Get everyone in, and find out what each fix costs.
+
+<ShopRescue client:visible />
+
+## You've met these fixes before
+
+You've been on the other side of all three, probably without noticing. Which fix is behind each of these?
+
+<ShopMatch client:visible />
+
+<GoDeeper title="Go deeper: the same outage in code" summary="For engineers. A tiny shop in Python, the retry loop that keeps it down, three fixes, and where else this hides.">
+
+What makes a retry storm nasty is that it outlives its cause. The fault is gone, and the system stays down because of the work it created. This is called a **metastable failure**. Fixing the original fault doesn't end it; the wasted work has to stop first.
+
+Here is the whole shop. Callers give up after a while, but the worker has no idea.
+
+```python
+import queue
+import random
+import threading
+import time
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Job:
+    deadline: float  # the moment the caller gives up
+    done: threading.Event = field(default_factory=threading.Event)
+
+
+def ask(jobs, patience):
+    job = Job(deadline=time.monotonic() + patience)
+    jobs.put(job)
+    if not job.done.wait(patience):
+        raise TimeoutError
+
+
+def worker(jobs, make_page):
+    while True:
+        job = jobs.get()
+        make_page()  # costs the same, even if the caller has left
+        job.done.set()
+```
+
+### The retry everyone writes first
+
+```python
+def fetch(call):
+    while True:
+        try:
+            return call()
+        except TimeoutError:
+            pass  # try again straight away
+```
+
+It looks harmless, and with one caller it is. With a crowd, each timeout adds a new job while the old one stays in line. Once callers give up faster than the worker catches up, every page it makes is for someone who has already left.
+
+### Make them wait longer
+
+```python
+def fetch_with_backoff(call, tries=6, first=1.0, longest=30.0):
+    for attempt in range(tries):
+        try:
+            return call()
+        except (TimeoutError, queue.Full):
+            if attempt == tries - 1:
+                raise
+            wait = min(longest, first * 2**attempt)
+            time.sleep(random.uniform(0, wait))
+```
+
+The random part is called **jitter**, and it matters as much as the doubling. Without it, everyone who failed together comes back together. Limit the number of tries too, and retry in one place only: three layers that each try 3 times can turn one click into 27 calls.
+
+### Turn people away
+
+```python
+def ask_or_fail_fast(jobs, patience):
+    job = Job(deadline=time.monotonic() + patience)
+    jobs.put_nowait(job)  # raises queue.Full when the line is full
+    if not job.done.wait(patience):
+        raise TimeoutError
+
+
+short_line = queue.Queue(maxsize=5)
+```
+
+Keep the line short enough that anything you accept gets answered before the caller gives up. Over HTTP, the refusal is a `503` with a `Retry-After` header. It has to come with backoff: a caller who's refused in a millisecond and tries again at once is worse than one who waits.
+
+### Skip dead requests
+
+```python
+def worker_that_checks(jobs, make_page):
+    while True:
+        job = jobs.get()
+        if time.monotonic() > job.deadline:
+            continue  # nobody is waiting for this any more
+        make_page()
+        job.done.set()
+```
+
+The worker can only do this if the deadline travels with the request, so send it along to every service behind you. If you change just one thing on the server, this is a good one to start with.
+
+### Where else it hides
+
+- **An app that reconnects every second.** Restart the server, and every phone comes back in the same moment.
+- **A queue worker that retries a failed job straight away.** One bad job can keep it busy all night.
+- **An AI model that answers `429`.** Follow its `Retry-After`. Trying again at once can use up the limit you're waiting for.
+- **Any payment.** Before you retry, make sure doing it twice is safe, or your fix becomes a second charge.
+
+If you want to explain backoff in a code review, there's [a small animation of it](/loops#exponential-backoff) you can paste into the pull request.
+
+</GoDeeper>

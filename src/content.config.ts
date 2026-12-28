@@ -1,6 +1,7 @@
 import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
+import { loops } from './data/loops';
 
 // Case studies. The file name is the URL: src/content/work/foo.mdx → /work/foo
 const work = defineCollection({
@@ -31,6 +32,8 @@ const writing = defineCollection({
     published: z.coerce.date(),
     updated: z.coerce.date().optional(),
     tags: z.array(z.string()).default([]),
+    // Loop shown next to the post on /writing
+    cover: z.enum(loops.map((loop) => loop.id)).optional(),
     // Drafts are visible in `npm run dev` only
     draft: z.boolean().default(false),
   }),

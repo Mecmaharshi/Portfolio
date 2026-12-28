@@ -38,7 +38,7 @@ const minutes = Math.max(1, Math.round(words / 230));
       </p>
     </header>
 
-    {headings.length > 2 && (
+    {headings.filter((h) => h.depth === 2).length > 2 && (
       <nav
         aria-label="Contents"
         class="mx-auto mb-6 max-w-3xl px-4 font-mono text-xs text-muted sm:px-6 xl:fixed xl:top-28 xl:right-[max(1.5rem,calc(50vw-40rem))] xl:mb-0 xl:w-52 xl:px-0"

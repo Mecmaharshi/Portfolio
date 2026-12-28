@@ -1,0 +1,32 @@
+---
+// Closed-by-default section for engineers at the end of a playable article.
+interface Props {
+  title: string;
+  summary: string;
+}
+const { title, summary } = Astro.props;
+---
+
+<details class="group my-10 rounded-2xl border border-border bg-surface">
+  <summary class="not-prose flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl p-4 text-base transition-colors hover:bg-surface-2 sm:p-6 [&::-webkit-details-marker]:hidden">
+    <span>
+      <span class="block font-display text-xl font-semibold tracking-tight">{title}</span>
+      <span class="mt-1 block text-muted">{summary}</span>
+    </span>
+    <svg
+      class="size-6 shrink-0 text-accent-ink transition-transform duration-300 group-open:rotate-180"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      stroke-width="2"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6"></path>
+    </svg>
+  </summary>
+  <div class="border-t border-border px-4 pb-2 sm:px-6">
+    <slot />
+  </div>
+</details>

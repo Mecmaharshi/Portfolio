@@ -1,0 +1,145 @@
+---
+title: Can you sell one seat to two people?
+description: One seat left, two people, and a booking site that never gives a wrong answer. Try to break it.
+published: 2026-12-28
+tags: [playable]
+draft: true
+---
+
+import GoDeeper from '../../components/GoDeeper.astro';
+import SeatChoose from '../../components/SeatChoose';
+import SeatFix from '../../components/SeatFix';
+import SeatRace from '../../components/SeatRace';
+import SeatTimer from '../../components/SeatTimer';
+
+There's one seat left for tonight's film. Asha and Ravi both want it, and both have the booking site open.
+
+Each of them does two things: **check** the seat, then **book** it. You decide who goes when. Try to sell the seat to both of them.
+
+<SeatRace client:visible />
+
+## Now fix it
+
+The booking site told the truth every time. The trouble is the gap between checking and booking: the answer was right when it was given, and out of date by the time it was used.
+
+Here are three ways to deal with that gap. None of them can sell the seat twice, but each one has a price. Your job is to find it.
+
+<SeatFix client:visible />
+
+## The fix you've already met
+
+<SeatTimer client:visible />
+
+You've probably raced one of these. When a ticket site shows you a countdown, it's usually the hold from the last game: the seat is saved for you, and the timer is how the site gets it back if you wander off.
+
+So is holding always the best choice? No. It depends on what is being sold, and on who might walk away. Pick a fix for each of these.
+
+<SeatChoose client:visible />
+
+<GoDeeper title="Go deeper: the same bug in code" summary="For engineers. The broken version, three fixes in Python and Postgres, and where else this hides.">
+
+This is a **race condition**, and more exactly a _check-then-act_ bug: the decision rests on something that may have changed since you read it. All the examples use this table:
+
+```sql
+CREATE TABLE seats (
+    id         int PRIMARY KEY,
+    sold_to    text,
+    held_by    text,
+    held_until timestamptz
+);
+```
+
+### The broken version
+
+```python
+def book(conn, seat, person):
+    with conn.transaction():
+        row = conn.execute(
+            "SELECT sold_to FROM seats WHERE id = %s", (seat,)
+        ).fetchone()
+        if row[0] is not None:
+            return False  # already sold
+
+        # The gap: someone else can run the same check right here
+        conn.execute(
+            "UPDATE seats SET sold_to = %s WHERE id = %s", (person, seat)
+        )
+    return True
+```
+
+It passes code review, and it passes every test that books one seat at a time. Run two at once and both can return `True`. The second write replaces the first, so the table shows a single owner and nothing looks wrong until two people turn up.
+
+The transaction doesn't save you. At Postgres's default isolation level, both reads can happen before either write. Under `REPEATABLE READ` or `SERIALIZABLE`, the second buyer gets an error instead, and your code has to catch it.
+
+### Lock the seat
+
+```python
+def book_with_lock(conn, seat, person):
+    with conn.transaction():
+        row = conn.execute(
+            "SELECT sold_to FROM seats WHERE id = %s FOR UPDATE", (seat,)
+        ).fetchone()
+        if row[0] is not None:
+            return False
+
+        conn.execute(
+            "UPDATE seats SET sold_to = %s WHERE id = %s", (person, seat)
+        )
+    return True
+```
+
+`FOR UPDATE` makes the second buyer wait until the first transaction ends, then read the new value. Keep that transaction short, and never hold a lock while you wait for a person, a payment provider or an AI model. Postgres releases the lock if the connection drops, and `lock_timeout` stops everyone else waiting forever.
+
+### Check twice
+
+```python
+def book_if_free(conn, seat, person):
+    with conn.transaction():
+        result = conn.execute(
+            """UPDATE seats SET sold_to = %s
+               WHERE id = %s AND sold_to IS NULL""",
+            (person, seat),
+        )
+    return result.rowcount == 1
+```
+
+The check and the write are now one statement, so there is no gap left to fall into. If you only remember one of these, make it this one.
+
+### Hold it for 5 minutes
+
+```python
+def hold(conn, seat, person):
+    with conn.transaction():
+        result = conn.execute(
+            """UPDATE seats
+               SET held_by = %s, held_until = now() + interval '5 minutes'
+               WHERE id = %s AND sold_to IS NULL
+                 AND (held_until IS NULL OR held_until <= now())""",
+            (person, seat),
+        )
+    return result.rowcount == 1
+
+
+def buy(conn, seat, person):
+    with conn.transaction():
+        result = conn.execute(
+            """UPDATE seats SET sold_to = %s
+               WHERE id = %s AND sold_to IS NULL
+                 AND held_by = %s AND held_until > now()""",
+            (person, seat, person),
+        )
+    return result.rowcount == 1
+```
+
+It's "check twice" with an expiry date. Nothing has to run when the time is up, because an old hold simply stops counting. The hard part is payment: if the hold runs out while the card is being charged, you've taken money for a seat that may already be gone. Extend the hold just before you charge.
+
+### Where else it hides
+
+- **Two clicks on the same Pay button.** Give each payment an ID, and let a unique constraint reject the second one.
+- **Two people signing up with the same username.** Checking first isn't enough; the unique constraint is what protects you.
+- **Two workers picking up the same job.** `FOR UPDATE SKIP LOCKED` hands each worker a different one.
+- **Two people saving the same document.** Store a version number, and only save if it hasn't changed.
+
+If you want to point this out in a code review, there's [a small animation of the bug](/loops#race-condition) you can paste into the pull request.
+
+</GoDeeper>
