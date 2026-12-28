@@ -1,41 +1,108 @@
 ---
 import PageHeader from '../../components/PageHeader.astro';
+import SeatRace from '../../components/SeatRace';
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { formatDate, getPosts } from '../../lib/content';
 
 const posts = await getPosts();
+// The page opens with this article's game. Astro needs the island written out in the markup below,
+// so featuring another article means changing the id, the island and the "next step" link together.
+const featured = posts.find((post) => post.id === 'one-seat-two-people');
+const others = posts.filter((post) => post !== featured);
+const isPlayable = (post: (typeof posts)[number]) => post.data.tags.includes('playable');
+const lists = [
+  { id: 'more', title: 'More to play', posts: others.filter(isPlayable) },
+  {
+    id: 'notes',
+    title: 'Notes from production',
+    intro: "The hard parts of building AI systems that real people depend on, written up while they're still fresh.",
+    posts: others.filter((post) => !isPlayable(post)),
+  },
+].filter((list) => list.posts.length > 0);
 ---
 
 <!-- Not linked anywhere until the first post is published (see lib/nav.ts) -->
 <BaseLayout
   title="Writing"
   og="writing"
-  description="Notes on building production AI systems: LLM pipelines, RAG, reliability and the parts around the model."
+  description="Playable explanations of how everyday systems work, and how they go wrong. No technical background needed."
   noindex={posts.length === 0}
 >
-  <PageHeader eyebrow="// writing" title="Notes from production.">
-    The hard parts of building AI systems that real people depend on, written up while they're still fresh.
+  <PageHeader eyebrow="// writing" title="Systems you can break.">
+    Playable explanations of how everyday systems work, and how they go wrong. No technical background needed.
   </PageHeader>
 
-  <section class="mx-auto max-w-6xl px-4 sm:px-6">
-    {posts.length === 0 ? (
-      <p class="text-muted">The first post is on its way.</p>
-    ) : (
-      <ul class="divide-y divide-border border-y border-border" data-reveal-group>
-        {posts.map((post) => (
+  {posts.length === 0 && <p class="mx-auto max-w-6xl px-4 text-muted sm:px-6">The first post is on its way.</p>}
+
+  {featured && (
+    <section class="mx-auto max-w-6xl px-4 sm:px-6" aria-labelledby="featured">
+      <h2 id="featured" class="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+        <a href={`/writing/${featured.id}`} class="transition-colors hover:text-accent-ink">
+          {featured.data.title}
+        </a>
+        {featured.data.draft && <span class="ml-2 align-middle font-mono text-xs text-danger">draft</span>}
+      </h2>
+      <p class="mt-2 max-w-2xl text-muted">
+        Asha and Ravi both want the last seat. Each of them checks it, then books it. You decide who goes when.
+      </p>
+      <!-- The padding cancels the game's own wide margins, which are meant for the narrow article column -->
+      <div class="-my-4 lg:px-16">
+        <SeatRace client:visible />
+      </div>
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <a
+          href={`/writing/${featured.id}#now-fix-it`}
+          class="btn inline-flex h-11 items-center gap-2 rounded-lg bg-text px-5 font-medium text-bg transition hover:-translate-y-0.5 hover:shadow-lg"
+        >
+          Broke it? Now fix it{' '}
+          <span class="arrow" aria-hidden="true">
+            →
+          </span>
+        </a>
+        <a href={`/writing/${featured.id}`} class="ulink font-medium text-accent-ink">
+          Start the article from the top
+        </a>
+      </div>
+    </section>
+  )}
+
+  {lists.map((list) => (
+    <section class="mx-auto mt-20 max-w-6xl px-4 sm:px-6" aria-labelledby={list.id}>
+      <h2 id={list.id} class="font-display text-2xl font-semibold tracking-tight sm:text-3xl" data-reveal>
+        {list.title}
+      </h2>
+      {list.intro && (
+        <p class="mt-2 max-w-2xl text-muted" data-reveal>
+          {list.intro}
+        </p>
+      )}
+      <ul class="mt-6 divide-y divide-border border-y border-border" data-reveal-group>
+        {list.posts.map((post) => (
           <li>
             <a
               href={`/writing/${post.id}`}
-              class="group grid gap-2 py-6 transition-[padding] duration-300 hover:pl-2 sm:grid-cols-[140px_1fr_auto] sm:items-baseline sm:gap-6"
+              class="group grid gap-4 py-6 transition-[padding] duration-300 hover:pl-2 sm:grid-cols-[220px_1fr_auto] sm:items-center sm:gap-8"
             >
-              <time class="font-mono text-sm text-muted" datetime={post.data.published.toISOString()}>
-                {formatDate(post.data.published)}
-              </time>
+              {post.data.cover ? (
+                <img
+                  src={`/loops/${post.data.cover}.svg`}
+                  alt=""
+                  width="400"
+                  height="225"
+                  loading="lazy"
+                  class="w-full max-w-xs rounded-xl"
+                />
+              ) : (
+                <span class="hidden sm:block" />
+              )}
               <div>
-                <h2 class="font-display text-xl font-semibold tracking-tight transition-colors group-hover:text-accent-ink sm:text-2xl">
+                <time class="font-mono text-sm text-muted" datetime={post.data.published.toISOString()}>
+                  {formatDate(post.data.published)}
+                </time>
+                <h3 class="mt-1 font-display text-xl font-semibold tracking-tight transition-colors group-hover:text-accent-ink sm:text-2xl">
                   {post.data.title}
                   {post.data.draft && <span class="ml-2 align-middle font-mono text-xs text-danger">draft</span>}
-                </h2>
+                </h3>
                 <p class="mt-1 text-muted">{post.data.description}</p>
               </div>
               <span
@@ -48,6 +115,6 @@ const posts = await getPosts();
           </li>
         ))}
       </ul>
-    )}
-  </section>
+    </section>
+  ))}
 </BaseLayout>

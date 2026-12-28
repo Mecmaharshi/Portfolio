@@ -22,7 +22,7 @@ export const getStaticPaths = (async () => {
   const cards: Card[] = [
     { slug: 'home', eyebrow: site.role, title: 'I build production AI systems that don’t fall over.', photo: true },
     { slug: 'work', eyebrow: 'Work', title: 'Systems I’ve designed and shipped.' },
-    { slug: 'writing', eyebrow: 'Writing', title: 'Notes from production.' },
+    { slug: 'writing', eyebrow: 'Writing', title: 'Systems you can break.' },
     { slug: 'about', eyebrow: 'About', title: 'Hi, I’m Maharshi.', photo: true },
     { slug: 'loops', eyebrow: 'Loops', title: 'Backend ideas, on a loop.' },
     { slug: 'resume', eyebrow: 'Resume', title: `${site.name}, ${site.role}` },

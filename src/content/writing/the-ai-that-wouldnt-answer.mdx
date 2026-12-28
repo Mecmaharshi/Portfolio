@@ -1,0 +1,157 @@
+---
+title: The AI that wouldn't answer
+description: Eight seconds, three AIs, and no way to tell a slow one from a dead one.
+published: 2026-12-28
+tags: [playable]
+cover: llm-fallback
+draft: true
+---
+
+import ChatRules from '../../components/ChatRules';
+import GoDeeper from '../../components/GoDeeper.astro';
+import KitchenSwitch from '../../components/KitchenSwitch';
+import SlowOrGone from '../../components/SlowOrGone';
+
+You run the help chat of an online shop. Three AIs can answer for you, but only one at a time, and every customer leaves after 8 seconds.
+
+Each tap is one second. Keep waiting, or give up and ask someone else?
+
+<SlowOrGone client:visible />
+
+## Now write the rules
+
+You couldn't tell slow from gone. Nobody can, so real systems don't try. They decide in advance how long to wait, and move on when the time is up. That limit is called a **timeout**.
+
+This time you don't answer by hand. You write the rules, and then 100 customers come through. Some leave after 5 seconds, others after 10. And for a stretch in the middle, the Expert goes silent.
+
+<ChatRules client:visible />
+
+## There's one in your home
+
+The name "circuit breaker" wasn't made up for software. It's borrowed from the box of switches in your home. When something you plug in is broken, one switch cuts the power to that part of the house, and the rest carries on.
+
+This one has just gone off. Can you get the kitchen working again?
+
+<KitchenSwitch client:visible />
+
+At home, you have to walk to the box, and if the switch keeps going off, you call an electrician. In software, the check happens by itself, and nobody tells you about it. So if a chat assistant ever feels a little less clever than it did yesterday, its first choice may have gone quiet, and you may be talking to the second.
+
+I built a fallback with three tiers for a real product, one that makes ads with AI. [You can break its first model too](/work/genai-creative-platform#architecture) and watch what happens.
+
+<GoDeeper title="Go deeper: the same rules in code" summary="For engineers. A time budget, a fallback chain and a circuit breaker in Python, and what goes wrong with each.">
+
+First, check what your client does when you set nothing. The official Python SDKs from OpenAI and Anthropic both wait up to **10 minutes** for an answer, and then retry twice. That's sensible for a long batch job, and far too long for someone watching a chat window.
+
+All the examples use `asyncio`, on Python 3.11 or newer. A model is any async function that takes a question and returns an answer.
+
+### One budget for the whole chain
+
+```python
+import asyncio
+import time
+
+FAILED = (TimeoutError, ConnectionError)
+
+
+class NoAnswer(Exception):
+    pass
+
+
+async def answer(question, models, patience=8.0):
+    deadline = time.monotonic() + patience
+    for ask, limit in models:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            return await asyncio.wait_for(ask(question), min(limit, left))
+        except FAILED:
+            continue  # on to the next model
+    raise NoAnswer
+```
+
+A limit for each model isn't enough. Three models with 8 seconds each is a 24 second wait, and the customer left long ago. The deadline belongs to the customer, so every step gets what is left of it.
+
+Because `wait_for` wraps the whole call, it also cuts off any retries hidden inside the SDK. Turn those off anyway (`max_retries=0`), or they'll spend your budget on a model that isn't answering.
+
+### Stop asking
+
+```python
+class CircuitOpen(Exception):
+    pass
+
+
+class Breaker:
+    def __init__(self, trip_after=3, check_after=30.0):
+        self.trip_after = trip_after
+        self.check_after = check_after
+        self.failures = 0
+        self.next_check = 0.0
+
+    async def call(self, ask, question, limit):
+        if self.failures >= self.trip_after:
+            if time.monotonic() < self.next_check:
+                raise CircuitOpen
+            # Time to check. Move the next check back first,
+            # so that only this caller has to wait.
+            self.next_check = time.monotonic() + self.check_after
+
+        try:
+            result = await asyncio.wait_for(ask(question), limit)
+        except FAILED:
+            self.failures += 1
+            self.next_check = time.monotonic() + self.check_after
+            raise
+
+        self.failures = 0
+        return result
+
+
+async def answer_with_breakers(question, models, patience=8.0):
+    deadline = time.monotonic() + patience
+    for ask, limit, breaker in models:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            return await breaker.call(ask, question, min(limit, left))
+        except (*FAILED, CircuitOpen):
+            continue
+    raise NoAnswer
+```
+
+The game counted customers between checks. Real breakers usually count time, because that's what a model needs to recover, however many customers come by. Give each model its own breaker, and create it once, not once per request.
+
+Only one caller should do the checking. This version gets that right because there is no `await` between looking at `next_check` and moving it. With threads, that part needs a lock.
+
+### Telling slow from gone
+
+You couldn't do it in the game, but there is a trick: ask for the answer as a **stream**. A slow model sends its words one by one. A dead one sends nothing.
+
+```python
+async def still_talking(stream, first=3.0, between=1.0):
+    chunks = aiter(stream)
+    limit = first
+    while True:
+        async with asyncio.timeout(limit):
+            chunk = await anext(chunks, None)
+        if chunk is None:
+            return
+        yield chunk
+        limit = between
+```
+
+Now a long answer can take as long as it needs, and silence is caught within 3 seconds. The price is that you can't switch models quietly any more. Once the first words are on the screen, a different model means starting over in front of the customer.
+
+### What goes wrong
+
+- **Counting the wrong failures.** The SDKs raise their own errors, so add the ones for timeouts, `429` and `5xx` to `FAILED`. Leave out `400`: the request itself is wrong, and it will probably be wrong for the next model too.
+- **A limit that's too short.** The breaker blames a healthy model, like the 2 second limit in the game. Set the limit from how long real answers take, not from how long you'd like them to.
+- **One breaker per server.** Ten servers each have to learn the bad news on their own. Often that's fine. If it isn't, share the state in something like Redis.
+- **Three tiers from one company.** One outage can take out all of them.
+- **A second choice nobody has tested.** The day you need it is a bad day to find out that its key has expired. Send it a little real traffic all the time.
+- **Actions, not just answers.** If the first model may already have sent an email or a refund before it went quiet, the second one can do it again.
+
+If you want to explain fallbacks in a code review, there's [a small animation of one](/loops#llm-fallback) you can paste into the pull request.
+
+</GoDeeper>
